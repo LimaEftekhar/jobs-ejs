@@ -1,20 +1,26 @@
 const express = require("express");
 const router = express.Router();
 
+// GET the /secretWord
 router.get("/", (req, res) => {
-  if (!req.session.secretWord) {
-    req.session.secretWord = "syzygy";
+  if (!req.session.secretWord){
+      req.session.secretWord = "syzygy";
   }
 
-  res.render("secretWord", { secretWord: req.session.secretWord });
+  res.render("secretWord", {
+    secretWord: req.session.secretWord,
+    // _csrf: req.csrfToken(), // generate a fresh CSRF token per request
+  });
 });
 
+// POST the /secretWord
 router.post("/", (req, res) => {
-  if (req.body.secretWord.toUpperCase()[0] == "P") {
-    req.flash("error", "That word won't work!");
-    req.flash("error", "You can't use words that start with p.");
+  const submitted = req.body.secretWord;
+
+  if (submitted.toUpperCase()[0] === "P") {
+    req.flash("error", "That word won't work! Cannot start with 'P'");
   } else {
-    req.session.secretWord = req.body.secretWord;
+    req.session.secretWord = submitted;
     req.flash("info", "The secret word was changed.");
   }
 
