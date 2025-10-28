@@ -1,6 +1,10 @@
-const express = require("express");
-require("express-async-errors");
 require("dotenv").config();
+const express = require("express");
+const app = express();
+const session = require("express-session");
+
+require("express-async-errors");
+
 const jobsRouter = require("./routes/jobs");
 const cookieParser = require("cookie-parser");
 const csrf = require("host-csrf");
@@ -11,19 +15,22 @@ const helmet = require("helmet");
 const xss = require("xss-sanitize");
 const rateLimiter = require("express-rate-limit");
 
-const app = express();
 
 app.set("view engine", "ejs");
 app.use(cookieParser(process.env.SESSION_SECRET));
 app.use(require("body-parser").urlencoded({ extended: true }));
 
 // SETTING UP SESSIONS
-const session = require("express-session");
-const MongoDBStore = require("connect-mongodb-session")(session);
-const url = process.env.MONGO_URI;
 
+const MongoDBStore = require("connect-mongodb-session")(session);
+// const url = process.env.MONGO_URI;
+
+let mongoURL = process.env.MONGO_URI;
+if (process.env.NODE_ENV == "test") {
+  mongoURL = process.env.MONGO_URI_TEST;
+}
 const store = new MongoDBStore({
-  uri: url,
+  uri: mongoURL,
   collection: "mySessions",
 });
 
@@ -65,8 +72,7 @@ app.use((req, res, next) => {
 });
 
 app.get("/csrf-token", (req, res) => {
-  // same helper you used for res.locals._csrf
-  const token = csrf.getToken(req, res); 
+  const token = csrf.getToken(req, res); // same helper you used for res.locals._csrf
   res.json({ csrfToken: token });
 });
 
@@ -80,6 +86,16 @@ app.use(
 );
 app.use(helmet());
 app.use(xss());
+
+//Function Testing for Rendered HTML
+app.use((req, res, next) => {
+  if (req.path == "/multiply") {
+    res.set("Content-Type", "application/json");
+  } else {
+    res.set("Content-Type", "text/html");
+  }
+  next();
+});
 
 // ROUTES
 app.use(require("./middleware/storeLocals"));
@@ -98,6 +114,17 @@ app.use("/secretWord", auth, secretWordRouter);
 // ERROR HANDLING MIDDLEWARE
 app.use("/jobs", auth, jobsRouter);
 
+//Function Testing for An API
+app.get("/multiply", (req, res) => {
+  const result = req.query.first * req.query.second;
+  if (result.isNaN) {
+    result = "NaN";
+  } else if (result == null) {
+    result = "null";
+  }
+  res.json({ result: result });
+});
+
 // PAGE NOT FOUND HANDLING
 app.use((req, res) => {
   res.status(404).send(`That page (${req.url}) was not found.`);
@@ -108,15 +135,35 @@ app.use((err, req, res, next) => {
   res.status(500).send(err.message);
   console.log(err);
 });
+// const port = process.env.PORT || 3000;
+// const start = async () => {
+//   try {
+//     await require("./db/connect")(process.env.MONGO_URI);
+//     app.listen(port, () =>
+//       console.log(`Server is listening on port ${port}...`)
+//     );
+//   } catch (error) {
+//     console.log(error);
+//   }
+// };
+// start();
+
+
 const port = process.env.PORT || 3000;
-const start = async () => {
+const start = () => {
   try {
-    await require("./db/connect")(process.env.MONGO_URI);
-    app.listen(port, () =>
-      console.log(`Server is listening on port ${port}...`)
+    require("./db/connect")(mongoURL);
+    return app.listen(port, () =>
+      console.log(`Server is listening on port ${port}...`),
+      
     );
+
   } catch (error) {
+    console.log("here comes an error.......")
     console.log(error);
   }
 };
+
 start();
+
+module.exports = { app };
